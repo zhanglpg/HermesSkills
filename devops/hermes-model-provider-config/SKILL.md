@@ -53,11 +53,14 @@ When the user's name has no matching provider id, say which id you used and why 
 ```bash
 hermes config set model.default <model>
 hermes config set model.provider <provider>
+hermes config unset model.base_url   # drop the previous provider's endpoint pin
 # list-of-dict values: pass a Python/JSON literal, it is parsed into real YAML
 hermes config set fallback_providers "[{'provider': 'alibaba', 'model': 'qwen3.8-flash', 'base_url': 'https://<host>/compatible-mode/v1'}]"
 ```
 
-- Entry shape: `{provider, model, base_url?, api_mode?}`. Set the whole chain in one call — `fallback_providers` is the single source of truth and replaces rather than appends.
+- Entry shape: `{provider, model, base_url?, api_mode?, key_env?}`. Set the whole chain in one call — `fallback_providers` is the single source of truth and replaces rather than appends.
+- A built-in provider id whose plugin declares `transport="anthropic_messages"` (e.g. `alibaba-token-plan`, `alibaba-token-plan-cn`, `minimax`) sends Anthropic wire format by default. Pointing such an entry at an OpenAI `/compatible-mode/v1` endpoint therefore needs BOTH `base_url` and `api_mode: chat_completions`, or the request goes out as Anthropic Messages and 404s. The sibling `alibaba` provider defaults to `openai_chat` and needs no `api_mode`.
+- `key_env` overrides which env var supplies the key for that entry. Without it the entry inherits the provider's default key env var (e.g. `alibaba` → `DASHSCOPE_API_KEY`). After rotating a plan key into a new env var, set `key_env` on every entry that must use the new key, or the fallback keeps reading the stale one and 401s while the primary works. Patch a single field with `hermes config set fallback_providers.<i>.key_env <VAR>` instead of rewriting the whole list.
 - `hermes fallback add|remove|clear` exist, but `add`/`remove` open an interactive picker; use them only on a real TTY.
 - Say plainly whether you replaced or appended an existing fallback entry; users care about losing a working slot.
 - Back up first: `cp ~/.hermes/config.yaml ~/.hermes/cache/scratch/config.yaml.bak-$(date +%Y%m%d-%H%M%S)`.
@@ -70,7 +73,9 @@ hermes config set fallback_providers "[{'provider': 'alibaba', 'model': 'qwen3.8
 hermes chat -m <model> --provider <provider> -q "Reply with exactly: OK" --oneshot -Q
 ```
 
-**(b) The fallback fires** — break the primary on purpose, then restore:
+**(b) The fallback authenticates** — `hermes fallback check --live` probes each entry's key+endpoint without touching the primary. A `FAIL … live_auth 401 invalid_api_key` row means the entry is reading the wrong env var; fix `key_env` (see §2) and re-run until every row is `ready`. Prefer this over breaking the primary when you only need to confirm auth.
+
+**(c) The fallback fires end-to-end** — break the primary on purpose, then restore:
 
 ```bash
 hermes config set model.default <nonexistent-model>
@@ -87,5 +92,7 @@ Keep the broken window to one command chain (write, test, restore in the same sh
 
 - The commented `# fallback_model:` example near the bottom of `config.yaml` (openrouter / claude-sonnet) is inert documentation. `fallback_providers` is what runs; do not add both keys — the legacy `fallback_model` is merged/normalized and creates two sources of truth.
 - Never print API keys to answer "is it configured?" — read the key's presence and length (`DASHSCOPE_API_KEY` in `~/.hermes/.env`) instead. Redact when echoing provider blocks.
+- `hermes config set model.provider <new>` does NOT clear `model.base_url`; the stale pin from the previous provider survives and silently overrides the new provider's endpoint. `hermes config unset model.base_url` removes it and prints which route it cleared. Verify with `sed -n '1,12p' ~/.hermes/config.yaml` — the `model:` block should carry only `default`, `provider`, `reasoning_effort` when the new provider resolves its own endpoint.
 - `hermes config set` on a key the running version does not recognise is refused unless `--force`; a typo therefore fails loudly — do not "fix" it by hand-editing YAML.
-- Report the final state the user can re-read later: primary model+provider, fallback entry with its base_url, the backup path, and how each was verified.
+- A fallback entry with no `key_env` silently inherits the provider's default key env var. After a key rotation the primary may work on the new key while the fallback still reads the old one and 401s — `hermes fallback check --live` surfaces this without breaking the primary. Set `key_env` explicitly on each entry that must use the rotated key.
+- Report the final state the user can re-read later: primary model+provider, fallback entry with its base_url and key_env, the backup path, and how each was verified.
