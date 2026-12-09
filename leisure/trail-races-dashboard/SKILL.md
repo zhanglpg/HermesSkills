@@ -50,6 +50,14 @@ and read `status.status` (`registration_open` / `registration_closed` /
 `registration_sold_out`) plus `dateBegin`; match by `utmb_tenant` AND year.
 Only confirmed-date races get auto status; TBA races stay curated.
 
+## Personal entry status
+
+`my_status` (`registered` / `confirmed`), `my_note`, `my_updated` drive the
+"我的报名" tab and the card badge. A curated `registration.status` of
+`lottery` / `closed` / `sold_out` must NOT be overwritten by UTMB's generic
+`registration_open` — Mogan 2027 is lottery-pending (draw 2026-12-30) while
+the UTMB page still says open. `update.py` preserves those curated states.
+
 ## Adding a race
 
 Append to `races.json` with `id`, names, `region` (中国内地/香港/台湾/日本/韩国),
