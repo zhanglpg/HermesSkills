@@ -116,6 +116,7 @@ the next restart.
   edit at all. Empty or commented keys are never flagged.
 - `.env.bak-*` snapshots are not read by the detectors — keeping them is safe and
   is what makes the positive control possible.
+- Retired features leave two kinds of blocks: doctor-flagged retired policy and silently inert keys. `session_reset` is doctor-flagged (`no longer applied`); the `hermes-session-reset-policy` plugin restores it by reading the top-level block unchanged, so choose deliberately — install the plugin to keep the behaviour, or `hermes config unset session_reset` (removal is behaviour-neutral while the plugin is absent, but drops the settings the plugin would read). `smart_model_routing` is inert and NOT flagged by doctor; grep runtime code for the key before deleting anything doctor does not name. `hermes config unset <section>` removes the whole block including nested keys.
 - `hermes doctor` also reports unrelated legacy findings (`custom_providers`
   entries with no `providers:` twin, retired plugins, retired models). Treat each
   as its own deliberate migration with its own target shape; do not bundle them
@@ -123,7 +124,7 @@ the next restart.
 - Deprecated keys can be bridged into the process environment at runtime
   (`terminal.cwd` → `TERMINAL_CWD`); the detectors read the FILE, so a bridged
   var in a live process is not evidence of a problem.
-- Key→replacement map and the cwd decision table: `references/deprecated-key-map.md`.
+- Key→replacement map, retired sections, and the cwd decision table: `references/deprecated-key-map.md`.
 
 For model/provider/fallback routing keys use `hermes-model-provider-config`; for
 snapshotting the whole `~/.hermes` tree before bulk edits use `hermes-backup`.

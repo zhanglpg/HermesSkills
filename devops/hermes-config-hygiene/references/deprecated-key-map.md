@@ -32,6 +32,15 @@ on-disk `.env` counts, so a bridged var inside a running process is not a proble
 | `compression.summary_provider` | `auxiliary.compression` |
 | `compression.summary_base_url` | `auxiliary.compression` |
 
+## Retired sections (whole block, no core replacement)
+
+| Section | Doctor | State | Action |
+|---|---|---|---|
+| `smart_model_routing` | not flagged | Removed from core; only the setup wizard and the config-key whitelist mention it, no runtime reader | `hermes config unset smart_model_routing` — no behaviour change |
+| `session_reset` | `mode: both is no longer applied` | Core policy retired; the `hermes-session-reset-policy` catalog plugin reads the same top-level block unchanged | Install the plugin to restore idle/daily resets, or `hermes config unset session_reset` to drop the dead policy (behaviour-neutral while the plugin is absent) |
+
+`hermes config unset <section>` removes the entire block including nested keys. Back up `config.yaml` first, then re-run `hermes doctor` and `hermes config check`.
+
 ## `terminal.cwd` resolution decision table
 
 Canonical setting is `terminal.cwd` in config.yaml; the gateway bridges it to

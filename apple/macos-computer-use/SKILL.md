@@ -68,6 +68,52 @@ computer_use(action="click", element=7, capture_after=True)
 | `vision` | Plain screenshot | When SOM overlay interferes with what you want to verify |
 | `ax` | AX tree only, no image | Text-only models, or when you don't need to see pixels |
 
+## Driving without pixels (AX-only)
+
+Screen Recording and Accessibility are **separate** grants. With Screen
+Recording missing and Accessibility present, every `capture` returns
+`width 0 / height 0` **and a perfectly good element tree** — a System
+Settings capture can report 0×0 with 120+ elements. That is not a dead end:
+
+1. Confirm the split from the shell: `screencapture -x /tmp/t.png` fails with
+   `could not create image from display`, while element-index clicks still
+   land.
+2. Keep capturing (`mode='ax'`, or `som` and ignore the image) and click by
+   `element` index exactly as you would with pixels.
+3. Verify state changes by re-reading the tree — labels, `Connected` /
+   `Not Connected` text, bounds — not by looking at a screenshot.
+4. Tell the user you are working without a view of the screen, so they can
+   correct a click that lands somewhere unexpected.
+5. Expect `coordinate=[x,y]` clicks to be **refused** in this state:
+   `px_capture_unavailable` — a pixel click needs a verifiable capture frame
+   before dispatch. Element clicks still work (they derive pixels from AX
+   bounds via synthetic events), so a control with no AX element is
+   unreachable. Say so instead of hunting for coordinates.
+6. When a click seems to land but nothing changes, find out what is on top:
+   `CGWindowListCopyWindowInfo` needs no TCC for geometry. A ~10-line Swift
+   script printing owner/layer/frame exposes stacked
+   `UserNotificationCenter` alerts, helper-app windows, and other overlays
+   that the target app's AX tree never mentions.
+   (`swift wins.swift` with `.optionOnScreenOnly`; layer > 0 sits above
+   normal app windows.)
+7. Re-check the intent before escalating on a row whose only advertised
+   action is `AXShowMenu`: that usually means macOS treats it as a *known*
+   device/record, not a live discoverable one — right-clicking for a
+   Connect menu is the wrong fix.
+8. SwiftUI rows swallow their own buttons. In System Settings a "Nearby
+   Devices" row exposes only its label; the Connect button beside it never
+   appears as an AX element, so no element click can reach it. Compare
+   capture-to-capture: when that label's width shrinks (438→362 px) a
+   control has materialised in the freed x-range — the device just became
+   discoverable. That width delta is the only non-visual confirmation
+   available, and the control itself stays coordinate-only (see 5).
+9. A locked screen returns an empty element tree with no error. Check for
+   `loginwindow` at layer 2000 in the CGWindowList dump before debugging
+   anything else — no input reaches a locked session.
+
+Never conclude "the app failed to launch" or "computer use is broken" from a
+0×0 image while the element tree is non-empty.
+
 ## Actions
 
 ```
@@ -176,9 +222,28 @@ your conversation context.
 
 ## Failure modes
 
+- **`capture` is empty because the display is asleep, not because TCC is
+  missing.** Both return width 0 / height 0. Check the power state first —
+  `pmset -g assertions | head -5` shows `UserIsActive` / `PreventUserIdleDisplaySleep`
+  and `pmset -g` shows the idle timer — then wake the machine and capture again
+  before touching Privacy settings. See `macos-hardware-inspection` for the
+  sleep/wake forensics.
 - **"cua-driver not installed"** — Run `hermes tools` and enable Computer
   Use; the setup will install cua-driver via its upstream script. Requires
   macOS + Accessibility + Screen Recording permissions.
+- **`capture` returns 0×0 with a populated AX tree** — Screen Recording is
+  missing but Accessibility is granted. Drive by element index (see Driving
+  without pixels); do not stop, and do not go grant-hunting before trying.
+- **`BLOCKED: Action denied by user`** — the approval was refused. Stop and
+  ask; never re-issue the same click, and never route around it through a
+  shell command or a different app. After the user explicitly consents,
+  re-capture first (indices come from the last capture) and click once.
+- **A capture by app name returns "no on-screen window matched"** — the app
+  often is not running yet. Launch it by bundle id (`open -b
+  com.apple.systempreferences` for System Settings; the
+  `x-apple.systempreferences:` pane URL can return without launching), verify
+  with `pgrep -fl`, then capture. `list_apps` resolves localized names and
+  bundle ids when a display name does not match.
 - **`capture` returns width 0 / height 0 with zero elements, and `mode="ax"`
   is empty too** — that is a TCC grant gap on the process doing the capture,
   not a window that failed to appear. Grant Screen Recording **and**
@@ -211,5 +276,5 @@ your conversation context.
   an editor window.
 - Shell commands — use `terminal`, not `type` into Terminal.app.
 - Hardware questions — which display, what is plugged into it, why there is
-  no mic — read the OS directly; load `macos-hardware-inspection`. Neither
-  clicking nor a screenshot answers them.
+  no mic, why it will not wake or keeps waking — read the OS directly; load
+  `macos-hardware-inspection`. Neither clicking nor a screenshot answers them.

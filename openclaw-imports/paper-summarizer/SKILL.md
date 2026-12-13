@@ -18,11 +18,19 @@ Fetch, read, and summarize **a single paper or article**, then save a structured
      pdftotext -layout paper.pdf -  # outputs to stdout
      ```
      Papers are typically 100K–150K chars; read in ~15K-char chunks via `execute_code` with `subprocess.run(['pdftotext', '-layout', 'paper.pdf', '-'], capture_output=True, text=True)` then slice `text[0:15000]`, `text[15000:30000]`, etc. Five to six chunks covers most papers. This reliably extracts full content including equations, tables, and algorithm boxes.
-   - Blog post / web article: use `browser_navigate` + `browser_console` to fetch and extract text
+     For long theory papers (300K+ chars with appendices), do not read sequentially. Locate section headers with a regex first, then print only the ranges you need:
+     ```python
+     import re
+     for m in re.finditer(r'\n(\d(?:\.\d)?)\s+([A-Z][^\n]{5,90})\n', text):
+         print(m.start(), '|', m.group(1), m.group(2))
+     ```
+     Jump straight to the theorem statements, experiments, and conclusion (plus the setup in the intro), and skip the proof appendix unless a step matters. This cut a 342K-char paper to ~35K chars of relevant text.
+     When the PDF is figure-heavy, `pdftotext -layout` can emit 500K–1.1M chars dominated by axis labels and whitespace, and the section-header regex misses many headings. Anchor on keywords instead (`Conclusion`, `References`, `Appendix A`, `Limitations`, `Discussion`), and print prose only: drop lines shorter than ~60 characters and collapse whitespace before slicing. This reduces a 1.1M-char dump to roughly 40K chars of readable text.
+   - Blog post / web article: use `browser_navigate` + `browser_console` to fetch and extract text. If the live URL returns 404 (authors routinely delete posts after the news cycle), query the Wayback availability API — `http://archive.org/wayback/available?url=<url>` — and fetch `archived_snapshots.closest.url` with the same extraction method. The snapshot is usually an exact copy of the deleted post.
    - PDF URL: use `browser_navigate` to the PDF URL, or use `terminal` with `curl` + `pdftotext`
    - GitHub repo (library/framework): navigate to the repo's README and any linked docs/papers. Some important work (e.g., DeepEP) is released as open-source code with a detailed README rather than a traditional paper — treat the README + any technical blog post as the primary source.
    - Title only: search for it first via `terminal` with `curl` to arXiv API or search engine, then fetch the best result
-   - **Ambiguous/misremembered titles:** If the user gives an acronym + descriptor that doesn't match (e.g., "LACE latent attention" when the paper is actually "LACE: Lattice Attention"), search arXiv by title acronym only (`ti:LACE`) with `sortBy=submittedDate&sortOrder=descending` — this reliably surfaces recent papers by acronym. The user's descriptor word (e.g., "latent") may be a misremembering of a similar-sounding word (e.g., "lattice"). Don't get stuck searching for the exact phrase the user provided.
+   - **Ambiguous/misremembered titles:** If the user gives an acronym + descriptor that doesn't match (e.g., "LACE latent attention" when the paper is actually "LACE: Lattice Attention"), search arXiv by title acronym only (`ti:LACE`) with `sortBy=submittedDate&sortOrder=descending` — this reliably surfaces recent papers by acronym. The user's descriptor word (e.g., "latent") may be a misremembering of a similar-sounding word (e.g., "lattice"). Don't get stuck searching for the exact phrase the user provided. Spoken forms of typographic titles also lose their symbols: "Harness square" is *Harness²*, "X squared" is *X²*, "A cross B" is *A × B*. Search both the spoken phrase and the symbol form, and trust the official arXiv title over the transcription.
    - **Blog post + HN/community discussion:** When the user provides both an article and its discussion thread, treat them as a combined source. Fetch the article normally (delegate_task or browser_navigate + browser_console). For HN discussions, use the Algolia API via `terminal` heredoc — do NOT delegate HN scraping to subagents (they hallucinate wrong threads). The digest should synthesize both the author argument AND the community debate (camps, counterarguments, representative quotes). See HN extraction technique below.
 
    **HN discussion extraction (via terminal heredoc):**
@@ -47,7 +55,7 @@ Fetch, read, and summarize **a single paper or article**, then save a structured
 
 2. **Generate the note** using the template in `references/note-template.md`
    - Be substantive — the reader reads deeply, so the summary should too
-   - Optional: Only when there is clear correlation, add a "Personal take" section: apply the perspective of engineering culture, complexity, long-termism, AI systems focus, resource constraints, and skepticism of hype to anticipate what would resonate or what he'd push back on
+   - Include the **"Liping's Likely Take"** section (required by `references/note-template.md`): apply the perspective of engineering culture, complexity, long-termism, AI systems focus, resource constraints, and skepticism of hype to say what would resonate and what he would push back on. Skip it only for non-AI papers where no genuine connection exists.
    - Keep it honest — note limitations and open questions, don't just celebrate the paper
 
 3. **Save to Obsidian**
@@ -60,13 +68,13 @@ Fetch, read, and summarize **a single paper or article**, then save a structured
 
 5. **After digest — wiki integration (MANDATORY):**
    - **ALWAYS run full wiki ingestion** after every digest. This is not optional. The user expects concept and name pages to be created/updated every time.
-   - **Workflow:** Run `wiki_manager.py ingest <path> --extract-only` to get concepts/names, then create/update concept and name pages (see wiki-manager skill), then run `python3 scripts/wiki_manager.py index` to rebuild the index. (Note: command is `index`, not `rebuild-index`.)
+   - **Workflow:** Run `wiki_manager.py ingest <path> --extract-only` to get concepts/names (its output embeds the entire digest — filter it to `concepts`, `names`, and `exists` before printing), then create/update concept and name pages (see wiki-manager skill), then run `python3 scripts/wiki_manager.py index` to rebuild the index. (Note: command is `index`, not `rebuild-index`.)
    - **Agent-primary method (preferred):** Parse frontmatter yourself for concepts/names, check which pages exist, create new / update existing pages via `delegate_task` or directly, then rebuild index. This avoids the script's Gemini CLI timeout issues.
    - Skip wiki ingestion ONLY if the user explicitly says to skip it.
 
 ## ⚠️ Concept Limits
 
-**Max 3 concepts in frontmatter.** Concepts should be "worthy of a Wikipedia page, a survey paper, or mentioned in a book" — not paper-specific jargon or implementation details. If the paper introduces 10 terms, pick the 3 most fundamental. Same rule applies to `names:` — only include people who are notable beyond this one paper.
+**Max 3 concepts in frontmatter.** Concepts should be "worthy of a Wikipedia page, a survey paper, or mentioned in a book" — not paper-specific jargon or implementation details. If the paper introduces 10 terms, pick the 3 most fundamental. Same rule applies to `names:` — only include people who are notable beyond this one paper. When the paper's central term is a coinage (e.g., "PAC-internalizability", "Harness²"), create the broader parent concept ("PAC Learning", "Agent Harness") and explain the coinage in the digest body — a page named after one paper's terminology never accumulates inbound links.
 
 ## ⚠️ Frontmatter Format (CRITICAL for wiki-manager ingest)
 
@@ -103,7 +111,7 @@ source: https://...
 
 ## Obsidian linking & tags
 
-- **Wikilinks:** Always add `[[Note Name]]` links when referencing concepts, papers, or notes that exist in the vault. Use exact filenames where possible (check `notes/` folder). When uncertain, use the title as-is — Obsidian will resolve it.
+- **Wikilinks resolve by FILENAME, not by title.** Verify each target with `ls gen-notes/digests gen-notes/concepts gen-notes/names | grep -i '<keyword>'` and link the exact basename. A page's `title:` (and its display name in `index.md`) can differ from its filename, and `lint` may accept the title form while Obsidian still renders the link broken. If you want a shorter link, add it to the target's `aliases:` — do not invent a variant.
 - **Connections section:** Every note should have a "Connections" section that explicitly links to related vault notes
 - **Tags:** Use both inline `#tags` in frontmatter AND `[[Category]]` wikilinks for categories
 - **Cross-link into existing notes:** If a paper directly extends or contradicts an existing vault note, mention it in the Connections section

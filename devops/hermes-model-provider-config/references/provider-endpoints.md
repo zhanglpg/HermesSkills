@@ -15,8 +15,9 @@ A provider is only "configured" when 1 or 2 supplies a key env var that is non-e
 
 ## Credential env vars seen on this machine
 
-- `DASHSCOPE_API_KEY` — `alibaba` provider (Qwen + multi-vendor models on DashScope / Alibaba token plan).
-- `ALIBABA_CODING_PLAN_API_KEY` / `ALIBABA_CODING_PLAN_BASE_URL` — Alibaba coding-plan provider (`alibaba-coding-plan`).
+- `DASHSCOPE_API_KEY` — `alibaba` provider (Qwen + multi-vendor models); may be stale after a key rotation.
+- `ALIBABA_TOKEN_PLAN_CN_API_KEY` / `ALIBABA_TOKEN_PLAN_CN_BASE_URL` — `alibaba-token-plan-cn`; the live token-plan key on this machine.
+- `ALIBABA_CODING_PLAN_API_KEY` / `ALIBABA_CODING_PLAN_BASE_URL` — coding-plan provider; a `sk-sp-` key that 401s is dead rather than merely lacking a plan.
 - `DEEPSEEK_API_KEY` — `deepseek`.
 - `ZAI_API_KEY` / `GLM_API_KEY` — `zai` (GLM models).
 - `BAILIAN_API_KEY` — the `bailian` custom provider (DashScope coding endpoint, qwen/glm/kimi/MiniMax ids).
@@ -24,9 +25,22 @@ A provider is only "configured" when 1 or 2 supplies a key env var that is non-e
 
 Keys with a plan-specific prefix (e.g. `sk-sp-`) belong to a subscription/token-plan endpoint, not the stock public API. Match the key to the endpoint in `*_BASE_URL` before blaming Hermes.
 
+## Alibaba provider ids → default endpoints
+
+| Provider id | Default base_url (before env overlay) | Key env (priority order) | Transport |
+|---|---|---|---|
+| `alibaba` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` (`DASHSCOPE_BASE_URL`) | `DASHSCOPE_API_KEY` | openai_chat |
+| `alibaba-cn` | `https://dashscope.aliyuncs.com/compatible-mode/v1` (`DASHSCOPE_CN_BASE_URL`) | `DASHSCOPE_API_KEY` | openai_chat |
+| `alibaba-token-plan` | `https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1` (`ALIBABA_TOKEN_PLAN_BASE_URL`) | `ALIBABA_TOKEN_PLAN_API_KEY` | anthropic_messages |
+| `alibaba-token-plan-cn` | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` (`ALIBABA_TOKEN_PLAN_CN_BASE_URL`) | `ALIBABA_TOKEN_PLAN_CN_API_KEY` → `ALIBABA_TOKEN_PLAN_API_KEY` | anthropic_messages |
+| `alibaba-coding-plan` | `https://coding-intl.dashscope.aliyuncs.com/v1` | `ALIBABA_CODING_PLAN_API_KEY` → `DASHSCOPE_API_KEY` | — |
+| `alibaba-coding-plan-cn` | `https://coding.dashscope.aliyuncs.com/v1` | `ALIBABA_CODING_PLAN_CN_API_KEY` → `ALIBABA_CODING_PLAN_API_KEY` → `DASHSCOPE_API_KEY` | — |
+
+Coding Plan and Token Plan are separate products; a coding-plan URL is not interchangeable with a token-plan URL even when both serve Qwen ids. The env overlay always beats the built-in default, so read the `*_BASE_URL` in `.env` before concluding which host a provider is calling.
+
 ## Alibaba token-plan endpoints (this machine)
 
-**One host since 2026-11-28**: `https://token-plan.maas.qianwenaiapi.com` serves every Alibaba token-plan surface; the key env var is `ALIBABA_TOKEN_PLAN_CN_API_KEY`. Both `DASHSCOPE_BASE_URL` and `ALIBABA_TOKEN_PLAN_CN_BASE_URL` in `.env`, plus the fallback entry's `base_url`, point at the compatible-mode path.
+**One host**: `https://token-plan.maas.qianwenaiapi.com` serves every Alibaba token-plan surface; the key env var is `ALIBABA_TOKEN_PLAN_CN_API_KEY`. Both `DASHSCOPE_BASE_URL` and `ALIBABA_TOKEN_PLAN_CN_BASE_URL` in `.env`, plus the fallback entry's `base_url`, point at the compatible-mode path.
 
 | Protocol | Path | Tested |
 |---|---|---|
@@ -37,6 +51,7 @@ Keys with a plan-specific prefix (e.g. `sk-sp-`) belong to a subscription/token-
 - `/v1/chat/completions` (without the `compatible-mode` prefix) 404s; the working OpenAI prefix is `/compatible-mode/v1`.
 - **Transport is auto-selected from the URL suffix**: a `base_url` ending in `/anthropic` makes Hermes use `anthropic_messages` (rule in `hermes_cli/providers.py`). **`alibaba-token-plan-cn`'s built-in profile declares `transport="anthropic_messages"`**, so a compatible-mode `base_url` on that provider needs an explicit `api_mode: chat_completions` on the entry — otherwise Hermes sends Anthropic wire format to an OpenAI path and the request 404s. The same rule applies to `codex_responses` on `/compatible-mode/v1`.
 - Responses API on this gateway was verified end-to-end through Hermes: a temporary route (`model.api_mode: codex_responses`, `provider: alibaba-token-plan-cn`, compatible-mode `base_url`) answered a real `hermes chat` turn.
+- `auto` is a routing alias, not a weights model: `/models` reports `owned_by: system`, a completion echoes `model: "auto"`, and the response headers expose no backend. It answers as Qwen with `reasoning_content`, and carries no context/modality/pricing metadata — pin `context_length` explicitly if it is used in a config.
 - `GET {base_url}/models` on the compatible path lists the plan's full catalogue (~22 ids: `qwen4-max`, `qwen3.8-max`, `qwen3.8-flash`, `glm-5.3`, `deepseek-v4-pro`, …). An `AccessDenied.Unpurchased` on a model that appears in this list is a **key/entitlement** problem, not a delisted model — re-probe with the current key before concluding the model is gone.
 - The old `DASHSCOPE_API_KEY` can go stale while `ALIBABA_TOKEN_PLAN_CN_API_KEY` stays valid. Fallback entries default to the provider's key env var, so after rotating into the token-plan var, set `key_env: ALIBABA_TOKEN_PLAN_CN_API_KEY` on each fallback entry (see SKILL.md §2).
 

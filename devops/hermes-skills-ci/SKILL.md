@@ -84,6 +84,7 @@ It is deliberately lint-only (fast); tests still belong to `pytest tests/` befor
    `git add <skill-dir>` and confirm with `git status --porcelain` that only your
    files are staged.
 5. **Duplicated skill scripts** exist (`productivity/docx` vs `productivity/microsoft-office`, xlsx copies). Fixing one copy but not the other leaves CI red — run the repo-wide commands, not per-file fixes.
+6. **Keep a repo-wide `ruff format` sweep in its own commit.** A first-time format pass touches 80+ files; mixing it with content edits makes the diff unreviewable and buries the real fix. Land `chore(ci): format` separately, then the substantive change.
 
 ## Verification Checklist
 
@@ -92,6 +93,7 @@ It is deliberately lint-only (fast); tests still belong to `pytest tests/` befor
 - [ ] `/tmp/skills-venv/bin/python -m pytest tests/ -q` → all pass
 - [ ] `git status --porcelain` contains only intended files
 - [ ] After push: `gh run list --repo zhanglpg/HermesSkills --limit 1` shows success
+- [ ] Confirm BOTH jobs, not just the visible one: `gh run view <id> --repo zhanglpg/HermesSkills --json status,conclusion,jobs -q '.status, .conclusion, (.jobs[] | "\(.name): \(.conclusion)")'` — `gh run watch` can tail only the lint job and hide a failed `test` job
 
 ## One-Shot Recipe
 

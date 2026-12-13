@@ -168,7 +168,7 @@ DeepSeek reasoning is handled by the **provider profile** system, NOT the legacy
 
 - Thinking is **enabled by default**; effort defaults to **high** (DeepSeek server default)
 - Effort mapping: `xhigh`/`max` → `"max"`. `low`/`medium`/`high` passed through.
-- Only applied to thinking-capable models: `deepseek-v4-*`, `deepseek-v5-*`, `deepseek-reasoner`. V3 (`deepseek-chat`) is a no-op.
+- Only applied to thinking-capable models: versioned `deepseek-v4+` ids and the version-less public id `deepseek-flash` (the profile keeps an explicit `_THINKING_CAPABLE_IDS` set because `deepseek-flash` carries no `v<N>` prefix, which the generation check cannot recognise). V3 (`deepseek-chat`) is a no-op.
 - Requires `reasoning_content` on every assistant tool-call message for replay — handled in `run_agent.py` via `_needs_deepseek_tool_reasoning()`
 - **Provider detection** (`run_agent.py`): `provider == "deepseek"` OR `"deepseek" in model` OR `api.deepseek.com` base URL
 
@@ -176,4 +176,4 @@ DeepSeek reasoning is handled by the **provider profile** system, NOT the legacy
 
 - Original PR #16448 (zhanglpg fork) targeted the legacy `chat_completions.py` fallback path — that approach is now superseded by the provider profile system
 - The local branch `feat/deepseek-reasoning-effort` is obsolete and can be deleted
-- **Config**: Set `reasoning_effort: max` (or `xhigh`) in `~/.hermes/config.yaml` under `agent:`
+- **Config**: Set `model.reasoning_effort: max` (or `xhigh`) in `~/.hermes/config.yaml`. The key lives in the `model:` block — `hermes config set model.reasoning_effort max`; older notes that place it under `agent:` are stale.

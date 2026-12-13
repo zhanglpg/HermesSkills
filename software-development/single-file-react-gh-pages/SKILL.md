@@ -1,6 +1,6 @@
 ---
 name: single-file-react-gh-pages
-description: Build no-build React dashboards for GitHub Pages.
+description: Publish React dashboards and reports to GitHub Pages.
 ---
 
 # Single-file React dashboards for GitHub Pages
@@ -9,6 +9,49 @@ The user (Liping) repeatedly deploys no-build-step single-file React apps to
 `~/claudews/zhanglpg.github.io/<project>/` (model-atlas, hotcrp-tracker,
 schoology-tracker, coros-dashboard). Pattern: CDN React 18 + Babel standalone,
 one `index.html`, a generated `data.js`, published via git push (Jekyll site).
+
+## Long-form report? Use the `_research/` collection, not a React app
+
+Not every deliverable is a dashboard. `zhanglpg.github.io` is a Jekyll site with a
+built-in `research` collection: any markdown file in `_research/` is rendered with the
+`project` layout at permalink **`/research/<slug>/`** and listed on `/research/`.
+A written report (deep dive, business analysis, literature review) belongs there —
+building a React shell around prose is wasted effort and harder to read.
+
+```bash
+# 1. Write the report with frontmatter (slot = filename without .md)
+# _research/<slug>.md
+---
+title: "<Report title>"
+date: YYYY-MM-DD
+summary: "<one-line description for the research index>"
+tags: [tag1, tag2]
+status: published
+---
+
+# <Title>
+
+*Liping Zhang, assisted by Hermes Agent (<model>) | <Month DD, YYYY>*
+
+... body ...
+
+# 2. Check the slug is free, then deploy
+cd ~/claudews/zhanglpg.github.io
+ls _research/ | grep -i '<slug>'          # do not overwrite an existing report
+git add _research/<slug>.md && git commit -m "Research: <title>" && git push
+```
+
+Jekyll rebuilds in ~30–60s. Verify both the status and that the right page rendered:
+
+```bash
+sleep 60
+curl -s -o /dev/null -w '%{http_code}' https://zhanglpg.github.io/research/<slug>/
+curl -s https://zhanglpg.github.io/research/<slug>/ | grep -o '<title>[^<]*</title>'
+```
+
+Use markdown tables and fenced code; the site's stylesheet already handles them.
+Mermaid does **not** render on this Jekyll site — use tables or ASCII/text diagrams
+instead of mermaid fences in `_research/` reports.
 
 ## CRITICAL PITFALL — Babel automatic JSX runtime breaks UMD React
 

@@ -31,6 +31,9 @@ metadata:
      "SELECT claimed_at, finished_at, status, error FROM executions \
       WHERE job_id='<id>' ORDER BY claimed_at DESC LIMIT 5;"
    ```
+   A run that lasts **1–2 seconds** died before doing any work — go straight to
+   "Pinned model and provider eligibility" below. A run lasting minutes is the
+   hang / lease problem, not entitlement.
 3. **Read the rendered run** — `ls -lt ~/.hermes/cron/output/<job_id>/ | head`, then
    read the newest `.md`. It carries the full prompt, the pre-run script output, and
    the terminal exception. A file titled `(FAILED)` is the scheduler's own record.
@@ -66,6 +69,39 @@ lookup keychain key is a second thing that can disappear.
   than assuming quiet means healthy.
 - **A checkpoint that only advances on a successful report makes the next run
   re-read the same window.** Update the checkpoint unconditionally at the end.
+
+## Pinned model and provider eligibility
+
+A job can pin its own `model` + `provider` (set at creation, or later with
+`hermes cron edit`). A pinned job ignores the global model **and** the
+`fallback_providers` chain, so a problem with that one key or plan kills every
+run at the first API call — the task never starts.
+
+Signature: `last_status: error`, every execution `failed` in **1–2 seconds**,
+failure streak in the tens, an error like `HTTP 403 … AccessDenied.Unpurchased`,
+and a prompt that has not changed.
+
+1. Read the pin from `~/.hermes/cron/jobs.json` (`model`, `provider`) or the
+   `cronjob_manage(action='list')` row.
+2. Probe the key directly. `GET {base_url}/models` lists what the account can
+   *see*, not what it can *call* — a one-token chat completion is the real test,
+   and repeat it per candidate model. A whole plan can be de-provisioned, so
+   every model on that provider may answer `Unpurchased` even though the key
+   still authenticates.
+3. Repoint the job from the CLI — `cronjob_manage` has no model/provider
+   parameter:
+   ```bash
+   hermes cron edit <job_id> --model <model> --provider <provider>
+   ```
+4. Match the model's modality to the job. A run that must read screenshots needs
+   an image-input model; `GET /v1/models` exposes `input_modalities`, and a
+   text-only "pro" tier silently makes that visual gate unenforceable.
+5. Re-check `fallback_providers` in `config.yaml` in the same pass. A dead
+   fallback is invisible until the primary fails, and a chain whose entries all
+   point at the same exhausted plan protects nothing.
+6. A long-failing job is usually resumable in one run: maintenance prompts
+   derive their window from `git log` or a state file, so fire a single
+   catch-up instead of backfilling run by run.
 
 ## Hardening rules for a cron prompt
 

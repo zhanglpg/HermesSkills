@@ -38,6 +38,15 @@ This outputs JSON with:
 - `concept_dir`, `names_dir` — directories for writing new pages
 - `vault_root`, `gen_notes_dir`, `log_path` — vault paths
 
+`digest_content` contains the whole note, so never print the raw JSON into context. Filter it:
+
+```bash
+python3 scripts/wiki_manager.py ingest <digest_path> --extract-only \
+  | python3 -c "import sys,json; d=json.load(sys.stdin); print(json.dumps({k:d[k] for k in ['concepts','names','concept_dir','names_dir']}, indent=2))"
+```
+
+The JSON is emitted as one **single line**, so `| head -6` or `| tail` does not truncate it — the whole digest still floods context. Use the field filter above, or redirect to a file and parse it; never pipe the raw output through head/tail.
+
 ### Step 2: Create/update concept pages
 
 For each concept in the extract output:
@@ -56,7 +65,25 @@ For each name in the extract output:
 
 ```bash
 python3 scripts/wiki_manager.py index
+python3 scripts/wiki_manager.py lint   # check the broken-links section names none of your new pages
 ```
+
+Then confirm the new pages actually entered the catalog — the index is the source of truth:
+
+```bash
+grep -n '<New Concept>' gen-notes/index.md
+```
+
+**`--extract-only` does not write the log.** Insert the entry under today's `## YYYY-MM-DD` heading wherever that section sits (create it at EOF if absent) — the log's date sections are not strictly sorted, so blindly appending at EOF can file the entry under the wrong day, matching the existing bullet style:
+
+```markdown
+- **HH:MM** — ingest: "<Title>" (<first author> et al., <venue/arXiv id>) → [[<exact digest filename>]]
+  - Created concept: [[<Concept>]]
+  - Created name: [[<Name>]]
+  - Updated index: index.md
+```
+
+Locate today's section first with `grep -n "^## $(date +%F)" gen-notes/log.md`; the file is append-only and may already have today's heading with index-rebuild entries.
 
 ---
 
@@ -198,6 +225,10 @@ Run wiki_manager.py from the hermes skills directory (logging_utils.py is bundle
 cd ~/.hermes/skills/openclaw-imports/wiki-manager && python3 scripts/wiki_manager.py ...
 ```
 
+### Pages live under `gen-notes/`, not the vault root
+
+Concept and name pages are at `gen-notes/concepts/` and `gen-notes/names/` — **not** `<vault>/concepts/` or `<vault>/names/`. Listing the vault root and concluding the wiki does not exist sends you down a wrong path; always use the paths from the `--extract-only` output (`concept_dir`, `names_dir`).
+
 ### Frontmatter format
 Digest notes MUST have YAML frontmatter at the TOP with `---` delimiters. Concepts, names, and domain must be YAML values:
 ```yaml
@@ -239,6 +270,10 @@ The source digest filename is 'MiniMax-M2' — use [[MiniMax-M2]] (NOT [[MiniMax
 ```
 
 After all subagents complete, verify the critical wikilinks by reading the updated files. Run `python3 scripts/wiki_manager.py fix-links scan` to catch any broken links.
+
+### Lint can pass links Obsidian breaks
+
+A wikilink resolves by **filename**, but the lint checker can also accept a link that matches a page's frontmatter `title:`. A link using a title can therefore be reported clean while Obsidian renders it as broken — do not treat a clean lint report as proof the graph is healthy. Before writing `[[X]]` in a new page, confirm `X.md` exists under `digests/`, `concepts/`, or `names/` (`ls ... | grep -i`), and use the exact basename. Only wikilink people who have a name page; co-authors without one should be plain text, not a red link. Also: the `existing_pages.digests` array from `--extract-only` lists **titles**, not filenames (it shows `Scaling Laws for Neural Language Models` for the file `Scaling Laws for Neural Language Models - Kaplan 2020.md`) — never derive link text from it; `ls gen-notes/digests` for the basename.
 
 ### Timeout budget
 If using the full ingest pipeline, set `timeout=600+`. With 3 concepts + 5 names, expect 5-10 minutes of sequential Gemini CLI calls.

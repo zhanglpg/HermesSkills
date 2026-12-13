@@ -34,7 +34,10 @@ e.g. "add tracking of <repo> to the morning brief".
 3. Gmail — `~/.hermes/scripts/email-summary.py`, guarded by 60 s.
 4. Your Projects Update — GitHub table, see below.
 5. Hacker News top 10 via the Firebase API (Jina fallback).
-6. Weather — `wttr.in` for Hangzhou and San Jose.
+6. Weather — `wttr.in` for Hangzhou and San Jose, falling back to
+   `~/.hermes/scripts/wx-openmeteo.py LAT LON IANA_TZ` (Open-Meteo) when wttr
+   returns empty or its literal `weather data source not available` string.
+   `get_weather` in the script does the wttr→Open-Meteo handoff.
 
 ## GitHub project table
 
@@ -56,6 +59,11 @@ e.g. "add tracking of <repo> to the morning brief".
 - **The wrapper's 300 s is the hard ceiling.** A section that hangs without its
   own timeout takes the whole briefing down; the existing fixes are the 20 s
   `remindctl` guard and the 60 s email guard.
+- **wttr.in outages are silent:** it exits 0 while printing `weather data source
+  not available`, so an `|| echo N/A` guard never fires — the junk string lands in
+  the brief. Match the body, not the exit code. Open-Meteo is the working fallback;
+  `python3 ~/.hermes/scripts/wx-openmeteo.py 30.2741 120.1551 Asia/Shanghai` is the
+  quick check.
 - **`open_issues_count` includes pull requests.** The script subtracts the PR
   count it fetched — but see the known bug.
 - **GitHub API auth:** the table authenticates with `GITHUB_TOKEN`/`GH_TOKEN`, else `gh auth token` (5000 req/h), falling back to anonymous (60 req/h). The anonymous quota is shared per IP, so repeated test runs exhaust it and the **last repos in the list** render as `ERR / API error` rows — not a repo problem. Don't rerun the script repeatedly to "fix" a row; check `curl -s https://api.github.com/rate_limit` first.
