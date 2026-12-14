@@ -26,6 +26,26 @@ the daily update, or adjust reminder timing for the 20–35 km trail race board.
   Discord channel, script `~/.hermes/scripts/trail-races-update.py`
   (thin `runpy` wrapper; the scheduler rejects symlinks escaping scripts/).
 
+## Visual system (2026-12)
+
+Light "trail field guide" theme: paper `#f3eee2`, ink `#18231c`, forest
+`#1f4d3a`, sunrise `#d9552b`; system serif display + mono data, **no Google
+Fonts**. Hero has inline `Topo` contour SVG and a `NextUp` panel driven by
+`nextMilestones()` (next lottery/close/my race date).
+
+Cards: coloured date spine (region colour, `TRI`/`TBD` for TBA), rotated
+status stamp, metrics, climb-density bar (`climb/distance` m/km), countdown
+strip, logbook rows, why quote, tags, actions. Personal entries add
+`is-mine` + `.my-bib`. Ledger = 5 stats; on mobile the last item spans both
+columns and tabs wrap (don't use horizontal scroll).
+
+Pitfalls:
+- Don't use `.sub` as a generic class: `.hero .sub` is the subtitle; a global
+  `.sub` recolours `.next-item.sub` to dark text on the dark-green panel.
+- `fmtCutoff()` already returns `7h` / `6h10`; don't append another `h`.
+- Keep `nextMilestones` limited to actionables: lottery (my/lottery),
+  registration close (open), and race date (my entry only).
+
 ## Daily update contract
 
 `update.py` writes `races.json` + `data.js`, commits/pushes, and prints ONLY
