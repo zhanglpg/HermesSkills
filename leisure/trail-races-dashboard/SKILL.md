@@ -26,18 +26,25 @@ the daily update, or adjust reminder timing for the 20–35 km trail race board.
   Discord channel, script `~/.hermes/scripts/trail-races-update.py`
   (thin `runpy` wrapper; the scheduler rejects symlinks escaping scripts/).
 
-## Visual system (2026-12)
+## Visual system
 
 Light "trail field guide" theme: paper `#f3eee2`, ink `#18231c`, forest
 `#1f4d3a`, sunrise `#d9552b`; system serif display + mono data, **no Google
 Fonts**. Hero has inline `Topo` contour SVG and a `NextUp` panel driven by
 `nextMilestones()` (next lottery/close/my race date).
 
-Cards: coloured date spine (region colour, `TRI`/`TBD` for TBA), rotated
+Cards: coloured date spine (region colour, `TBA`/`TBD` for TBA dates), rotated
 status stamp, metrics, climb-density bar (`climb/distance` m/km), countdown
-strip, logbook rows, why quote, tags, actions. Personal entries add
-`is-mine` + `.my-bib`. Ledger = 5 stats; on mobile the last item spans both
-columns and tabs wrap (don't use horizontal scroll).
+strip, logbook rows, why quote, tags, actions. The date spine and card date
+labels include the weekday (`周日`…`周六`); multi-day estimated dates keep
+their `date_text` range. Personal entries add `is-mine` + `.my-bib`. Ledger = 5 stats; on mobile the last item spans both
+columns and tabs wrap (don't use horizontal scroll). Ledger counts must
+partition the board: `upcoming` includes `lottery`, so open + upcoming +
+ended = total; `我的报名` is an overlapping personal slice.
+
+**Default view is 全部** (`useState("all")`), not 可报名 — the user wants the
+full list on load. Keep 可报名 as a filter tab. After changing a default,
+verify the active tab and card count on the live page.
 
 Pitfalls:
 - Don't use `.sub` as a generic class: `.hero .sub` is the subtitle; a global
@@ -70,13 +77,18 @@ and read `status.status` (`registration_open` / `registration_closed` /
 `registration_sold_out`) plus `dateBegin`; match by `utmb_tenant` AND year.
 Only confirmed-date races get auto status; TBA races stay curated.
 
+## Checking a race's registration status
+
+For a race outside the board, or a manual status check, follow
+`references/registration-status-checks.md`: official vs partner channels,
+sold-out signals, and qualification-deadline caveats.
+
 ## Personal entry status
 
 `my_status` (`registered` / `confirmed`), `my_note`, `my_updated` drive the
 "我的报名" tab and the card badge. A curated `registration.status` of
 `lottery` / `closed` / `sold_out` must NOT be overwritten by UTMB's generic
-`registration_open` — Mogan 2027 is lottery-pending (draw 2026-12-30) while
-the UTMB page still says open. `update.py` preserves those curated states.
+`registration_open`; `update.py` preserves those curated states.
 
 ## Adding a race
 
